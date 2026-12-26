@@ -65,15 +65,17 @@ const view=document.getElementById("view");
 let page="home";
 const count=s=>orders.filter(o=>o.status===s).length;
 const row=(o,i)=>`<div class="box">${thumbs(o.item)}<br><b>${esc(o.item)}</b><br>Player ${esc(o.player)} in ${esc(o.league)}<br><small>${o.status}</small> ${admin&&o.status!=="Sent"?`<button class="alt" data-next="${i}">${o.status==="Pending"?"Approve":"Mark sent"}</button>`:""}</div>`;
+function limits(){document.getElementById("newl").hidden=leagues.length>=1;document.getElementById("newi").hidden=items.length>=3}
 function show(p){
+limits();
 if(p==="new"&&!leagues.length)p="home";
 page=p;
 document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.v===p));
 if(p==="home")view.innerHTML=`<h1>Welcome, ${esc(user.user_metadata.full_name||user.user_metadata.name||"player")}</h1>${leagues.length?'<button class="go" data-v="new">New order</button>':'<div class="box">No leagues yet</div>'}${leagues.length?`<div class="grid" style="margin-top:12px">${[["Total",orders.length],["Pending",count("Pending")],["Approved",count("Approved")],["Sent",count("Sent")]].map(x=>`<div class="box">${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`:""}<p><button type="button" class="alt" id="out">Sign out</button></p>`;
 if(p==="orders")view.innerHTML=`<h1>Orders</h1>${orders.map(row).join("")||"<p>No orders yet.</p>"}${leagues.length?'<button class="go" data-v="new">New order</button>':"<p>Create a league on the Dashboard first.</p>"}`;
 if(p==="locker")view.innerHTML=`<h1>Locker</h1>${orders.filter(o=>o.status==="Sent").map(o=>`<div class="box">${thumbs(o.item)}<br>${esc(o.item)}<br><small>Player ${esc(o.player)}</small></div>`).join("")||"<p>Sent items show up here.</p>"}`;
-if(p==="new"){const d=new Date();d.setUTCHours(0,0,0,0);d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);const left=Math.max(0,15-orders.filter(o=>o.user_id===user.id&&Date.parse(o.created_at)>=+d).length);d.setUTCDate(d.getUTCDate()+7);
-view.innerHTML=`<h1>New order</h1><div class="box"><b>${left} of 15</b> orders left this week. <small>Resets ${d.toLocaleDateString("en-GB")}</small></div><form class="box"><label for="l">League</label><select id="l" required>${leagues.length?leagues.map(x=>`<option>${esc(x.name)}</option>`).join(""):'<option value="">No leagues yet</option>'}</select><label for="p">Player IDs (up to 5)</label><input id="p" required placeholder="123, 456, 789"><label for="u">Event URL</label><input id="u" type="url" placeholder="https://..."><label>Items</label><div id="rows">${itemRow()}</div><button type="button" class="alt" id="add">+ Add item</button> <div class="end"><button type="button" class="alt" data-v="home">Cancel</button><button class="go" ${left?"":"disabled"}>Submit order</button></div></form>`}
+if(p==="new"){
+view.innerHTML=`<h1>New order</h1><form class="box"><label for="l">League</label><select id="l" required>${leagues.length?leagues.map(x=>`<option>${esc(x.name)}</option>`).join(""):'<option value="">No leagues yet</option>'}</select><label for="p">Player IDs (up to 5)</label><input id="p" required placeholder="123, 456, 789"><label for="u">Event URL</label><input id="u" type="url" placeholder="https://..."><label>Items</label><div id="rows">${itemRow()}</div><button type="button" class="alt" id="add">+ Add item</button> <div class="end"><button type="button" class="alt" data-v="home">Cancel</button><button class="go">Submit order</button></div></form>`}
 }
 function itemRow(){return `<div class="row"><button type="button" class="alt pick" data-v-item="">+ Select item</button><button type="button" class="alt" data-del aria-label="Remove item">×</button></div>`}
 document.addEventListener("click",async e=>{
@@ -105,7 +107,7 @@ const name=document.getElementById("iname").value.trim();if(!name)return;
 let image;try{image=await shrink(document.getElementById("ipic").files[0])}catch(x){alert("Couldn't read that picture.");return}
 const{error}=await db.from("items").insert({name,image});
 if(error){alert(error.code==="23505"?"You already have that item.":error.message);return}
-items.push(name);pics[name]=image;idlg.close();
+items.push(name);pics[name]=image;limits();idlg.close();
 if(sdlg.open)fill();else if(page!=="new")alert("Item created: "+name);
 });
 view.addEventListener("submit",async e=>{
