@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>League Dash</title>
+<title>Dashboard</title>
 <meta name="claude:search" content="An order dashboard for a game league. Create item orders for players, track pending, approved and sent counts, and view a locker of sent items. Saves on your own device.">
 <style>
 :root{color-scheme:light;--bg:#eef3ef;--card:#fff;--ink:#12261c;--mute:#5b6e63;--line:#d3ded6;--go:#11764a;--on:#fff}
@@ -37,10 +37,13 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 .pick{flex:1}
 .card{display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
 .card .pic{width:100px;height:100px;margin:0}
+#top{display:flex;gap:8px;margin-bottom:12px}
+main:has(nav[hidden]) #top{display:none}
 </style>
 </head>
 <body>
 <main>
+<div id="top"><button type="button" class="go" id="newl">Create league</button><button type="button" class="go" id="newi">Create item</button></div>
 <nav id="nav"><button data-v="home">Dashboard</button><button data-v="orders">Orders</button><button data-v="locker">Locker</button></nav>
 <div id="view"></div>
 <dialog id="sdlg"><div class="end" style="justify-content:space-between;margin:0 0 12px"><h1>Select item</h1><button type="button" class="alt" id="sclose" aria-label="Close">×</button></div><div class="grid" id="cards"></div></dialog>
@@ -66,17 +69,17 @@ function show(p){
 if(p==="new"&&!leagues.length)p="home";
 page=p;
 document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.v===p));
-if(p==="home")view.innerHTML=`<h1>Welcome to League Dash</h1>${leagues.length?'<button class="go" data-v="new">New order</button>':'<div class="box">No leagues yet</div>'}<p><button type="button" class="go" id="newl">Create league</button></p><p><button type="button" class="go" id="newi">Create item</button></p>${leagues.length?`<div class="grid" style="margin-top:12px">${[["Total",orders.length],["Pending",count("Pending")],["Approved",count("Approved")],["Sent",count("Sent")]].map(x=>`<div class="box">${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`:""}`;
+if(p==="home")view.innerHTML=`<h1>Welcome, ${esc(user.user_metadata.full_name||user.user_metadata.name||"player")}</h1>${leagues.length?'<button class="go" data-v="new">New order</button>':'<div class="box">No leagues yet</div>'}${leagues.length?`<div class="grid" style="margin-top:12px">${[["Total",orders.length],["Pending",count("Pending")],["Approved",count("Approved")],["Sent",count("Sent")]].map(x=>`<div class="box">${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`:""}<p><button type="button" class="alt" id="out">Sign out</button></p>`;
 if(p==="orders")view.innerHTML=`<h1>Orders</h1>${orders.map(row).join("")||"<p>No orders yet.</p>"}${leagues.length?'<button class="go" data-v="new">New order</button>':"<p>Create a league on the Dashboard first.</p>"}`;
 if(p==="locker")view.innerHTML=`<h1>Locker</h1>${orders.filter(o=>o.status==="Sent").map(o=>`<div class="box">${thumbs(o.item)}<br>${esc(o.item)}<br><small>Player ${esc(o.player)}</small></div>`).join("")||"<p>Sent items show up here.</p>"}`;
 if(p==="new"){const d=new Date();d.setUTCHours(0,0,0,0);d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);const left=Math.max(0,15-orders.filter(o=>o.user_id===user.id&&Date.parse(o.created_at)>=+d).length);d.setUTCDate(d.getUTCDate()+7);
-view.innerHTML=`<h1>New order</h1><div class="box"><b>${left} of 15</b> orders left this week. <small>Resets ${d.toLocaleDateString("en-GB")}</small></div><form class="box"><label for="l">League</label><select id="l" required>${leagues.length?leagues.map(x=>`<option>${esc(x.name)}</option>`).join(""):'<option value="">No leagues yet</option>'}</select><p><button type="button" class="alt" id="newl">Create league</button></p><label for="p">Player IDs (up to 5)</label><input id="p" required placeholder="123, 456, 789"><label for="u">Event URL</label><input id="u" type="url" placeholder="https://..."><label>Items</label><div id="rows">${itemRow()}</div><button type="button" class="alt" id="add">+ Add item</button> <button type="button" class="alt" id="newi">Create item</button><div class="end"><button type="button" class="alt" data-v="home">Cancel</button><button class="go" ${left?"":"disabled"}>Submit order</button></div></form>`}
+view.innerHTML=`<h1>New order</h1><div class="box"><b>${left} of 15</b> orders left this week. <small>Resets ${d.toLocaleDateString("en-GB")}</small></div><form class="box"><label for="l">League</label><select id="l" required>${leagues.length?leagues.map(x=>`<option>${esc(x.name)}</option>`).join(""):'<option value="">No leagues yet</option>'}</select><label for="p">Player IDs (up to 5)</label><input id="p" required placeholder="123, 456, 789"><label for="u">Event URL</label><input id="u" type="url" placeholder="https://..."><label>Items</label><div id="rows">${itemRow()}</div><button type="button" class="alt" id="add">+ Add item</button> <div class="end"><button type="button" class="alt" data-v="home">Cancel</button><button class="go" ${left?"":"disabled"}>Submit order</button></div></form>`}
 }
 function itemRow(){return `<div class="row"><button type="button" class="alt pick" data-v-item="">+ Select item</button><button type="button" class="alt" data-del aria-label="Remove item">×</button></div>`}
 document.addEventListener("click",async e=>{
 const b=e.target.closest("button");if(!b)return;
 if(b.dataset.v)show(b.dataset.v);
-if(b.id==="newl"){const name=(prompt("League name")||"").trim();if(name){const{error}=await db.from("leagues").insert({name});if(error)alert(error.code==="23505"?"That league already exists.":error.message);else{leagues.push({name});const l=document.getElementById("l");if(l)l.add(new Option(name,name,true,true));else{const h=view.querySelector("h1").textContent;show("home");view.querySelector("h1").textContent=h}}}}
+if(b.id==="newl"){const name=(prompt("League name")||"").trim();if(name){const{error}=await db.from("leagues").insert({name});if(error)alert(error.code==="23505"?"That league already exists.":error.message);else{leagues.push({name});const l=document.getElementById("l");if(l)l.add(new Option(name,name,true,true));else{show(page)}}}}
 if(b.id==="newi"){iform.reset();idlg.showModal()}
 if(b.id==="iclose")idlg.close();
 if(b.classList.contains("pick")){target=b;fill();sdlg.showModal()}
@@ -120,7 +123,7 @@ await load();show("orders");
 const nav=document.getElementById("nav");
 function signIn(msg){
 nav.hidden=true;
-view.innerHTML=`<div class="box"><h1>League Dash</h1><p>Sign in to manage your orders.</p><button type="button" class="go" id="dc">Sign in with Discord</button><small role="status">${esc(msg||"")}</small></div>`;
+view.innerHTML=`<div class="box"><h1>Dashboard</h1><p>Sign in to manage your orders.</p><button type="button" class="go" id="dc">Sign in with Discord</button><small role="status">${esc(msg||"")}</small></div>`;
 document.getElementById("dc").onclick=async()=>{
 if(!db)return signIn("Add your Supabase URL and key first.");
 const{error}=await db.auth.signInWithOAuth({provider:"discord",options:{redirectTo:location.origin+location.pathname}});
@@ -134,8 +137,6 @@ if(!data.session)return signIn();
 user=data.session.user;
 admin=(await db.rpc("is_admin")).data===true;
 await load();nav.hidden=false;show("home");
-view.querySelector("h1").textContent="Welcome, "+(user.user_metadata.full_name||user.user_metadata.name||"player");
-view.insertAdjacentHTML("beforeend",'<button type="button" class="alt" id="out">Sign out</button>');
 }
 start();
 </script>
