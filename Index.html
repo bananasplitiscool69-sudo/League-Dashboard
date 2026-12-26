@@ -32,12 +32,19 @@ h1{margin:0 0 12px;font-size:1.6rem}
 .end{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
 .end .go{width:auto}
 nav[hidden]{display:none}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(92vw,420px)}
+.pic{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px;margin-right:8px;vertical-align:middle}
+.pick{flex:1}
+.card{display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
+.card .pic{width:100px;height:100px;margin:0}
 </style>
 </head>
 <body>
 <main>
 <nav id="nav"><button data-v="home">Dashboard</button><button data-v="orders">Orders</button><button data-v="locker">Locker</button></nav>
 <div id="view"></div>
+<dialog id="sdlg"><div class="end" style="justify-content:space-between;margin:0 0 12px"><h1>Select item</h1><button type="button" class="alt" id="sclose" aria-label="Close">×</button></div><div class="grid" id="cards"></div></dialog>
+<dialog id="idlg"><form id="iform"><h1>New item</h1><label for="iname">Name</label><input id="iname" required maxlength="60"><label for="ipic">Picture</label><input id="ipic" type="file" accept="image/*" required><div class="end"><button type="button" class="alt" id="iclose">Cancel</button><button class="go">Save item</button></div></form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -45,33 +52,58 @@ nav[hidden]{display:none}
 const SUPABASE_URL="https://gqpbgaekqoicelxrjwil.supabase.co";
 const SUPABASE_KEY="sb_publishable_9L1rkRS_mAFp_Z_XhLpgWg_f96JyaWp";
 const db=SUPABASE_URL&&SUPABASE_KEY?supabase.createClient(SUPABASE_URL,SUPABASE_KEY):null;
-const items=["Gold boots","Neon gloves","Champion kit","Flame ball trail","Captain armband"];
-let orders=[],leagues=[],admin=false,user=null;
-async function load(){const{data,error}=await db.from("orders").select("*").order("created_at");if(error)alert(error.message);else orders=data;const l=await db.from("leagues").select("name").eq("owner_id",user.id).order("name");if(l.error)alert(l.error.message);else leagues=l.data}
+
+let pics={},items=[],orders=[],leagues=[],admin=false,user=null;
+async function load(){const{data,error}=await db.from("orders").select("*").order("created_at");if(error)alert(error.message);else orders=data;const l=await db.from("leagues").select("name").eq("owner_id",user.id).order("name");if(l.error)alert(l.error.message);else leagues=l.data;const it=await db.from("items").select("name,image").eq("owner_id",user.id).order("name");if(it.error)alert(it.error.message);else{items=it.data.map(x=>x.name);pics=Object.fromEntries(it.data.map(x=>[x.name,x.image]))}}
+const img=n=>pics[n]?`<img class="pic" alt="" src="${esc(pics[n])}">`:"";
+const thumbs=t=>t.split(", ").map(img).join("");
 const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
 const view=document.getElementById("view");
 let page="home";
 const count=s=>orders.filter(o=>o.status===s).length;
-const row=(o,i)=>`<div class="box"><b>${esc(o.item)}</b><br>Player ${esc(o.player)} in ${esc(o.league)}<br><small>${o.status}</small> ${admin&&o.status!=="Sent"?`<button class="alt" data-next="${i}">${o.status==="Pending"?"Approve":"Mark sent"}</button>`:""}</div>`;
+const row=(o,i)=>`<div class="box">${thumbs(o.item)}<br><b>${esc(o.item)}</b><br>Player ${esc(o.player)} in ${esc(o.league)}<br><small>${o.status}</small> ${admin&&o.status!=="Sent"?`<button class="alt" data-next="${i}">${o.status==="Pending"?"Approve":"Mark sent"}</button>`:""}</div>`;
 function show(p){
 if(p==="new"&&!leagues.length)p="home";
 page=p;
 document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.v===p));
-if(p==="home")view.innerHTML=`<h1>Welcome to League Dash</h1>${leagues.length?'<button class="go" data-v="new">New order</button>':'<div class="box">No leagues yet</div>'}<p><button type="button" class="go" id="newl">+ Create league</button></p><div class="grid" style="margin-top:12px">${[["Total",orders.length],["Pending",count("Pending")],["Approved",count("Approved")],["Sent",count("Sent")]].map(x=>`<div class="box">${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`;
+if(p==="home")view.innerHTML=`<h1>Welcome to League Dash</h1>${leagues.length?'<button class="go" data-v="new">New order</button>':'<div class="box">No leagues yet</div>'}<p><button type="button" class="go" id="newl">Create league</button></p><p><button type="button" class="go" id="newi">Create item</button></p>${leagues.length?`<div class="grid" style="margin-top:12px">${[["Total",orders.length],["Pending",count("Pending")],["Approved",count("Approved")],["Sent",count("Sent")]].map(x=>`<div class="box">${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`:""}`;
 if(p==="orders")view.innerHTML=`<h1>Orders</h1>${orders.map(row).join("")||"<p>No orders yet.</p>"}${leagues.length?'<button class="go" data-v="new">New order</button>':"<p>Create a league on the Dashboard first.</p>"}`;
-if(p==="locker")view.innerHTML=`<h1>Locker</h1>${orders.filter(o=>o.status==="Sent").map(o=>`<div class="box">${esc(o.item)}<br><small>Player ${esc(o.player)}</small></div>`).join("")||"<p>Sent items show up here.</p>"}`;
+if(p==="locker")view.innerHTML=`<h1>Locker</h1>${orders.filter(o=>o.status==="Sent").map(o=>`<div class="box">${thumbs(o.item)}<br>${esc(o.item)}<br><small>Player ${esc(o.player)}</small></div>`).join("")||"<p>Sent items show up here.</p>"}`;
 if(p==="new"){const d=new Date();d.setUTCHours(0,0,0,0);d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);const left=Math.max(0,15-orders.filter(o=>o.user_id===user.id&&Date.parse(o.created_at)>=+d).length);d.setUTCDate(d.getUTCDate()+7);
-view.innerHTML=`<h1>New order</h1><div class="box"><b>${left} of 15</b> orders left this week. <small>Resets ${d.toLocaleDateString("en-GB")}</small></div><form class="box"><label for="l">League</label><select id="l" required>${leagues.length?leagues.map(x=>`<option>${esc(x.name)}</option>`).join(""):'<option value="">No leagues yet</option>'}</select><p><button type="button" class="alt" id="newl">+ Create league</button></p><label for="p">Player IDs (up to 5)</label><input id="p" required placeholder="123, 456, 789"><label for="u">Event URL</label><input id="u" type="url" placeholder="https://..."><label>Items</label><div id="rows">${itemRow()}</div><button type="button" class="alt" id="add">+ Add item</button><div class="end"><button type="button" class="alt" data-v="home">Cancel</button><button class="go" ${left?"":"disabled"}>Submit order</button></div></form>`}
+view.innerHTML=`<h1>New order</h1><div class="box"><b>${left} of 15</b> orders left this week. <small>Resets ${d.toLocaleDateString("en-GB")}</small></div><form class="box"><label for="l">League</label><select id="l" required>${leagues.length?leagues.map(x=>`<option>${esc(x.name)}</option>`).join(""):'<option value="">No leagues yet</option>'}</select><p><button type="button" class="alt" id="newl">Create league</button></p><label for="p">Player IDs (up to 5)</label><input id="p" required placeholder="123, 456, 789"><label for="u">Event URL</label><input id="u" type="url" placeholder="https://..."><label>Items</label><div id="rows">${itemRow()}</div><button type="button" class="alt" id="add">+ Add item</button> <button type="button" class="alt" id="newi">Create item</button><div class="end"><button type="button" class="alt" data-v="home">Cancel</button><button class="go" ${left?"":"disabled"}>Submit order</button></div></form>`}
 }
-function itemRow(){return `<div class="row"><select aria-label="Item">${items.map(x=>`<option>${x}</option>`).join("")}</select><button type="button" class="alt" data-del aria-label="Remove item">×</button></div>`}
+function itemRow(){return `<div class="row"><button type="button" class="alt pick" data-v-item="">+ Select item</button><button type="button" class="alt" data-del aria-label="Remove item">×</button></div>`}
 document.addEventListener("click",async e=>{
 const b=e.target.closest("button");if(!b)return;
 if(b.dataset.v)show(b.dataset.v);
 if(b.id==="newl"){const name=(prompt("League name")||"").trim();if(name){const{error}=await db.from("leagues").insert({name});if(error)alert(error.code==="23505"?"That league already exists.":error.message);else{leagues.push({name});const l=document.getElementById("l");if(l)l.add(new Option(name,name,true,true));else{const h=view.querySelector("h1").textContent;show("home");view.querySelector("h1").textContent=h}}}}
+if(b.id==="newi"){iform.reset();idlg.showModal()}
+if(b.id==="iclose")idlg.close();
+if(b.classList.contains("pick")){target=b;fill();sdlg.showModal()}
+if(b.id==="sclose")sdlg.close();
+if("card" in b.dataset){const n=items[b.dataset.card];target.dataset.vItem=n;target.innerHTML=img(n)+esc(n);sdlg.close()}
 if(b.id==="add")document.getElementById("rows").insertAdjacentHTML("beforeend",itemRow());
 if("del" in b.dataset&&document.querySelectorAll(".row").length>1)b.parentElement.remove();
 if(b.dataset.next){const o=orders[b.dataset.next];const{error}=await db.from("orders").update({status:o.status==="Pending"?"Approved":"Sent"}).eq("id",o.id);if(error)alert(error.message);await load();show(page)}
 if(b.id==="out"){await db.auth.signOut();location.reload()}
+});
+const sdlg=document.getElementById("sdlg");let target;
+function fill(){document.getElementById("cards").innerHTML=items.map((n,i)=>`<button type="button" class="card" data-card="${i}">${img(n)}<span>${esc(n)}</span></button>`).join("")||"<p>No items yet. Close this and tap Create item.</p>"}
+const idlg=document.getElementById("idlg"),iform=document.getElementById("iform");
+async function shrink(file){
+const bmp=await createImageBitmap(file),k=Math.min(1,200/Math.max(bmp.width,bmp.height)),c=document.createElement("canvas");
+c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);
+return c.toDataURL("image/jpeg",.8);
+}
+iform.addEventListener("submit",async e=>{
+e.preventDefault();
+const name=document.getElementById("iname").value.trim();if(!name)return;
+let image;try{image=await shrink(document.getElementById("ipic").files[0])}catch(x){alert("Couldn't read that picture.");return}
+const{error}=await db.from("items").insert({name,image});
+if(error){alert(error.code==="23505"?"You already have that item.":error.message);return}
+items.push(name);pics[name]=image;idlg.close();
+if(sdlg.open)fill();else if(page!=="new")alert("Item created: "+name);
 });
 view.addEventListener("submit",async e=>{
 e.preventDefault();
@@ -79,7 +111,9 @@ const v=id=>document.getElementById(id).value.trim();
 const ids=v("p").split(",").map(x=>x.trim()).filter(Boolean),box=document.getElementById("p");
 box.setCustomValidity(ids.length>0&&ids.length<=5?"":"Enter 1 to 5 player IDs");
 if(!box.reportValidity()){box.oninput=()=>box.setCustomValidity("");return}
-const{error}=await db.from("orders").insert({league:v("l"),player:ids.join(", "),url:v("u"),item:[...document.querySelectorAll(".row select")].map(s=>s.value).join(", ")});
+const chosen=[...document.querySelectorAll(".pick")].map(p=>p.dataset.vItem);
+if(chosen.includes("")){alert("Select an item first.");return}
+const{error}=await db.from("orders").insert({league:v("l"),player:ids.join(", "),url:v("u"),item:chosen.join(", ")});
 if(error){alert(error.message);return}
 await load();show("orders");
 });
