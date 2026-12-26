@@ -47,17 +47,18 @@ const SUPABASE_KEY="sb_publishable_9L1rkRS_mAFp_Z_XhLpgWg_f96JyaWp";
 const db=SUPABASE_URL&&SUPABASE_KEY?supabase.createClient(SUPABASE_URL,SUPABASE_KEY):null;
 const items=["Gold boots","Neon gloves","Champion kit","Flame ball trail","Captain armband"];
 let orders=[],leagues=[],admin=false,user=null;
-async function load(){const{data,error}=await db.from("orders").select("*").order("created_at");if(error)alert(error.message);else orders=data;const l=await db.from("leagues").select("name").order("name");if(l.error)alert(l.error.message);else leagues=l.data}
+async function load(){const{data,error}=await db.from("orders").select("*").order("created_at");if(error)alert(error.message);else orders=data;const l=await db.from("leagues").select("name").eq("owner_id",user.id).order("name");if(l.error)alert(l.error.message);else leagues=l.data}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
 const view=document.getElementById("view");
 let page="home";
 const count=s=>orders.filter(o=>o.status===s).length;
 const row=(o,i)=>`<div class="box"><b>${esc(o.item)}</b><br>Player ${esc(o.player)} in ${esc(o.league)}<br><small>${o.status}</small> ${admin&&o.status!=="Sent"?`<button class="alt" data-next="${i}">${o.status==="Pending"?"Approve":"Mark sent"}</button>`:""}</div>`;
 function show(p){
+if(p==="new"&&!leagues.length)p="home";
 page=p;
 document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.v===p));
-if(p==="home")view.innerHTML=`<h1>Welcome to League Dash</h1><button class="go" data-v="new">New order</button><p><button type="button" class="go" id="newl">+ Create league</button></p><div class="grid" style="margin-top:12px">${[["Total",orders.length],["Pending",count("Pending")],["Approved",count("Approved")],["Sent",count("Sent")]].map(x=>`<div class="box">${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`;
-if(p==="orders")view.innerHTML=`<h1>Orders</h1>${orders.map(row).join("")||"<p>No orders yet.</p>"}<button class="go" data-v="new">New order</button>`;
+if(p==="home")view.innerHTML=`<h1>Welcome to League Dash</h1>${leagues.length?'<button class="go" data-v="new">New order</button>':'<div class="box">No leagues yet</div>'}<p><button type="button" class="go" id="newl">+ Create league</button></p><div class="grid" style="margin-top:12px">${[["Total",orders.length],["Pending",count("Pending")],["Approved",count("Approved")],["Sent",count("Sent")]].map(x=>`<div class="box">${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`;
+if(p==="orders")view.innerHTML=`<h1>Orders</h1>${orders.map(row).join("")||"<p>No orders yet.</p>"}${leagues.length?'<button class="go" data-v="new">New order</button>':"<p>Create a league on the Dashboard first.</p>"}`;
 if(p==="locker")view.innerHTML=`<h1>Locker</h1>${orders.filter(o=>o.status==="Sent").map(o=>`<div class="box">${esc(o.item)}<br><small>Player ${esc(o.player)}</small></div>`).join("")||"<p>Sent items show up here.</p>"}`;
 if(p==="new"){const d=new Date();d.setUTCHours(0,0,0,0);d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);const left=Math.max(0,15-orders.filter(o=>o.user_id===user.id&&Date.parse(o.created_at)>=+d).length);d.setUTCDate(d.getUTCDate()+7);
 view.innerHTML=`<h1>New order</h1><div class="box"><b>${left} of 15</b> orders left this week. <small>Resets ${d.toLocaleDateString("en-GB")}</small></div><form class="box"><label for="l">League</label><select id="l" required>${leagues.length?leagues.map(x=>`<option>${esc(x.name)}</option>`).join(""):'<option value="">No leagues yet</option>'}</select><p><button type="button" class="alt" id="newl">+ Create league</button></p><label for="p">Player IDs (up to 5)</label><input id="p" required placeholder="123, 456, 789"><label for="u">Event URL</label><input id="u" type="url" placeholder="https://..."><label>Items</label><div id="rows">${itemRow()}</div><button type="button" class="alt" id="add">+ Add item</button><div class="end"><button type="button" class="alt" data-v="home">Cancel</button><button class="go" ${left?"":"disabled"}>Submit order</button></div></form>`}
@@ -66,7 +67,7 @@ function itemRow(){return `<div class="row"><select aria-label="Item">${items.ma
 document.addEventListener("click",async e=>{
 const b=e.target.closest("button");if(!b)return;
 if(b.dataset.v)show(b.dataset.v);
-if(b.id==="newl"){const name=(prompt("League name")||"").trim();if(name){const{error}=await db.from("leagues").insert({name});if(error)alert(error.code==="23505"?"That league already exists.":error.message);else{leagues.push({name});const l=document.getElementById("l");if(l){if(l.options[0]?.value==="")l.remove(0);l.add(new Option(name,name,true,true))}else alert("League created: "+name)}}}
+if(b.id==="newl"){const name=(prompt("League name")||"").trim();if(name){const{error}=await db.from("leagues").insert({name});if(error)alert(error.code==="23505"?"That league already exists.":error.message);else{leagues.push({name});const l=document.getElementById("l");if(l)l.add(new Option(name,name,true,true));else{const h=view.querySelector("h1").textContent;show("home");view.querySelector("h1").textContent=h}}}}
 if(b.id==="add")document.getElementById("rows").insertAdjacentHTML("beforeend",itemRow());
 if("del" in b.dataset&&document.querySelectorAll(".row").length>1)b.parentElement.remove();
 if(b.dataset.next){const o=orders[b.dataset.next];const{error}=await db.from("orders").update({status:o.status==="Pending"?"Approved":"Sent"}).eq("id",o.id);if(error)alert(error.message);await load();show(page)}
